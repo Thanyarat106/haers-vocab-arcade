@@ -727,18 +727,22 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
 <script>
-// =========================================================================
-// 🔧 ตั้งค่า FIREBASE REALTIME DATABASE (นำค่าจาก Firebase Console มาวางตรงนี้)
-// =========================================================================
-const FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  databaseURL: "https://Haersvocab.firebasedatabase.app", // <-- วาง URL ของ Realtime Database เช่น "https://haers-vocab-default-rtdb.asia-southeast1.firebasedatabase.app"
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyA2nfbEIb-yBMC3WblLuDnivb5zkp1TIDc",
+  authDomain: "vocab-31c3b.firebaseapp.com",
+  databaseURL: "https://vocab-31c3b-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "vocab-31c3b",
+  storageBucket: "vocab-31c3b.firebasestorage.app",
+  messagingSenderId: "754457068071",
+  appId: "1:754457068071:web:6dd056195268fabbbcc402",
+  measurementId: "G-46TKE9WW66"
 };
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
 
 const ADMIN_PASSCODE = "haers2026"; // รหัสผ่านสำหรับเข้าหน้าผู้ดูแลเพิ่มคำศัพท์
 // =========================================================================
