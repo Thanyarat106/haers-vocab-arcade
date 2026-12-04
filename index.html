@@ -1085,6 +1085,9 @@ function unlockAdmin() {
 
 async function handleAddWord(e) {
   e.preventDefault();
+  if (!isAdminUnlocked) {
+    alert('⛔ สงวนสิทธิ์เฉพาะผู้ดูแลระบบ กรุณาใส่รหัสผ่านผู้ดูแลก่อนเพิ่มคำศัพท์');
+    return;
   const cat = document.getElementById('new-cat').value.trim();
   const zh = document.getElementById('new-zh').value.trim();
   const th = document.getElementById('new-th').value.trim();
@@ -1118,6 +1121,40 @@ async function handleAddWord(e) {
 }
 
 async function deleteCustomWord(idx) {
+  if (!isAdminUnlocked) {
+    alert('⛔ สงวนสิทธิ์เฉพาะผู้ดูแลระบบ กรุณาใส่รหัสผ่านผู้ดูแลก่อนลบคำศัพท์');
+    return;
+  }
+  const item = customTerms[idx];
+  if (!item) return;
+
+  const newZh = prompt('แก้ไขคำศัพท์ภาษาจีน:', item.zh);
+  if (newZh === null) return;
+  const newTh = prompt('แก้ไขคำแปลภาษาไทย:', item.th);
+  if (newTh === null) return;
+  const newEn = prompt('แก้ไขคำศัพท์ภาษาอังกฤษ (เว้นว่างได้):', item.en || '');
+  if (newEn === null) return;
+  const newPy = prompt('แก้ไขพินอิน (เว้นว่างได้):', item.py || '');
+  if (newPy === null) return;
+
+  const updatedData = {
+    ...item,
+    zh: newZh.trim() || item.zh,
+    th: newTh.trim() || item.th,
+    en: newEn.trim(),
+    py: newPy.trim()
+  };
+
+  if (isCloudEnabled && item.cloudKey) {
+    delete updatedData.cloudKey;
+    delete updatedData.isCustom;
+    await db.ref('custom_terms/' + item.cloudKey).update(updatedData);
+  } else {
+    customTerms[idx] = updatedData;
+    localStorage.setItem(LOCAL_CUSTOM_WORDS_KEY, JSON.stringify(customTerms));
+    rebuildTermsList();
+  }
+}
   const item = customTerms[idx];
   if (!item || !confirm(`ต้องการลบคำศัพท์ "${item.zh}" ใช่หรือไม่?`)) return;
 
@@ -1148,7 +1185,12 @@ function renderCustomWordsAdminList() {
         <span style="color:var(--primary); font-weight:700;"> ➔ ${esc(item.th)}</span>
         <div style="font-size:0.8rem; color:var(--muted);">${esc(item.en || '')} ${item.py ? '(' + esc(item.py) + ')' : ''} ${item.desc ? '• ' + esc(item.desc) : ''}</div>
       </div>
-      <button class="btn btn-danger" style="padding:0.35rem 0.7rem; font-size:0.8rem;" onclick="deleteCustomWord(${idx})">ลบ</button>
+     ${isAdminUnlocked ? `
+  <div style="display:flex; gap:0.4rem;">
+    <button class="btn" style="padding:0.35rem 0.7rem; font-size:0.8rem; background:#f59e0b; color:#fff;" onclick="editCustomWord(${idx})">แก้ไข</button>
+    <button class="btn btn-danger" style="padding:0.35rem 0.7rem; font-size:0.8rem;" onclick="deleteCustomWord(${idx})">ลบ</button>
+  </div>
+` : ''}
     `;
     list.appendChild(div);
   });
