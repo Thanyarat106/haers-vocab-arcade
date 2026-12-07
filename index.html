@@ -288,6 +288,7 @@
     .mem-grid { grid-template-columns: repeat(3, 1fr); }
   }
 </style>
+<script src="https://unpkg.com/pinyin-pro"></script>
 </head>
 <body>
 
@@ -775,6 +776,16 @@ let baseTerms = RAW_DATA.map(r => ({
 }));
 let customTerms = [];
 let terms = [...baseTerms];
+  function autoPinyin(zhText) {
+  if (!zhText || typeof pinyinPro === 'undefined') return '';
+  return pinyinPro.pinyin(zhText, { toneType: 'symbol', nonZh: 'consecutive' }).trim();
+}
+
+baseTerms.forEach(item => {
+  if (!item.py && item.zh) {
+    item.py = autoPinyin(item.zh);
+  }
+});
 
 // ==================== STORAGE & CLOUD SYNC LAYER ====================
 const LOCAL_USERS_KEY = 'haers_vocab_users_db_v6';
@@ -1117,7 +1128,7 @@ async function handleAddWord(e) {
   const zh = document.getElementById('new-zh').value.trim();
   const th = document.getElementById('new-th').value.trim();
   const en = document.getElementById('new-en').value.trim();
-  const py = document.getElementById('new-py').value.trim();
+  const py = document.getElementById('new-py').value.trim() || autoPinyin(zh);
   const desc = document.getElementById('new-desc').value.trim();
 
   if (!cat || !zh || !th) return;
@@ -1921,6 +1932,10 @@ function esc(str) { return String(str || '').replace(/&/g,'&amp;').replace(/</g,
 function escJs(str) { return String(str || '').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,' '); }
 
 init();
+  document.getElementById('new-zh')?.addEventListener('input', (e) => {
+  const pyInput = document.getElementById('new-py');
+  if (pyInput) pyInput.value = autoPinyin(e.target.value.trim());
+});
 </script>
 </body>
 </html>
