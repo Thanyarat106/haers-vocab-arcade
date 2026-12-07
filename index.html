@@ -1328,7 +1328,11 @@ function speakChinese(text) {
   window.speechSynthesis.speak(utterance);
 }
 
-// รองรับกรณีปุ่มกดในหน้าเว็บเรียกใช้ชื่อฟังก์ชัน speakWord
+// เชื่อมทุกปุ่มและทุกเกมในแอปให้เรียกใช้งาน speakChinese ได้ทันที
+function speakText(text) {
+  speakChinese(text);
+}
+
 function speakWord(text) {
   speakChinese(text);
 }
