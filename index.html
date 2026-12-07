@@ -791,8 +791,19 @@ function initCloud() {
       badge.className = 'cloud-status-pill cloud-online';
       badge.textContent = '🟢 เชื่อมต่อฐานข้อมูลออนไลน์แล้ว (ซิงก์ทุกเครื่อง)';
       document.getElementById('admin-storage-notice').innerHTML = '🟢 <b>โหมดออนไลน์ (Firebase Cloud):</b> คำศัพท์ที่เพิ่มจะซิงก์ไปยังมือถือและคอมพิวเตอร์ของพนักงานทุกคนทันที';
-    let modifiedBaseTerms = {}; // เก็บสถานะคำศัพท์ตั้งต้น (baseTerms) ที่แอดมินแก้ไขหรือสั่งลบ
+      listenCustomWordsCloud();
+      return;
+    } catch (e) {
+      console.error('Firebase init error:', e);
+    }
+  }
+  isCloudEnabled = false;
+  badge.className = 'cloud-status-pill cloud-local';
+  badge.textContent = '🟡 โหมดออฟไลน์ (บันทึกในเครื่องนี้)';
+  listenCustomWordsCloud();
+}
 
+let modifiedBaseTerms = {}; // เก็บสถานะคำศัพท์ตั้งต้น (baseTerms) ที่แอดมินแก้ไขหรือสั่งลบ
 function listenCustomWordsCloud() {
   if (!isCloudEnabled) {
     const savedMod = localStorage.getItem('haers_modified_base_terms');
