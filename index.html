@@ -791,37 +791,42 @@ function initCloud() {
       badge.className = 'cloud-status-pill cloud-online';
       badge.textContent = '🟢 เชื่อมต่อฐานข้อมูลออนไลน์แล้ว (ซิงก์ทุกเครื่อง)';
       document.getElementById('admin-storage-notice').innerHTML = '🟢 <b>โหมดออนไลน์ (Firebase Cloud):</b> คำศัพท์ที่เพิ่มจะซิงก์ไปยังมือถือและคอมพิวเตอร์ของพนักงานทุกคนทันที';
-      listenCustomWordsCloud();
-    } catch (err) {
-      console.error('Firebase init error:', err);
-      fallbackToLocalMode();
-    }
-  } else {
-    fallbackToLocalMode();
-  }
-}
-
-function fallbackToLocalMode() {
-  isCloudEnabled = false;
-  const badge = document.getElementById('cloud-status-badge');
-  badge.className = 'cloud-status-pill cloud-local';
-  badge.textContent = '🟡 โหมดทดสอบในเครื่อง (ยังไม่ใส่ลิงก์ Firebase)';
-  document.getElementById('admin-storage-notice').innerHTML = '🟡 <b>โหมดทดสอบในเครื่อง:</b> ตอนนี้ยังไม่ได้ใส่ค่า <code>databaseURL</code> ของ Firebase ข้อมูลจึงบันทึกเฉพาะในเบราว์เซอร์นี้ (ดูคู่มือการใส่ลิงก์ Firebase เพื่อใช้งานออนไลน์ทุกเครื่อง)';
-  customTerms = JSON.parse(localStorage.getItem(LOCAL_CUSTOM_WORDS_KEY) || '[]');
-  rebuildTermsList();
-}
+    let modifiedBaseTerms = {}; // เก็บสถานะคำศัพท์ตั้งต้น (baseTerms) ที่แอดมินแก้ไขหรือสั่งลบ
 
 function listenCustomWordsCloud() {
-  if (!isCloudEnabled) return;
+  if (!isCloudEnabled) {
+    const savedMod = localStorage.getItem('haers_modified_base_terms');
+    modifiedBaseTerms = savedMod ? JSON.parse(savedMod) : {};
+    rebuildTermsList();
+    return;
+  }
+
   db.ref('custom_terms').on('value', snap => {
     const val = snap.val() || {};
     customTerms = Object.keys(val).map(k => ({ ...val[k], firebaseKey: k, isCustom: true }));
     rebuildTermsList();
   });
+
+  db.ref('modified_base_terms').on('value', snap => {
+    modifiedBaseTerms = snap.val() || {};
+    rebuildTermsList();
+  });
 }
 
 function rebuildTermsList() {
-  terms = [...baseTerms, ...customTerms];
+  // 1. กรองคำศัพท์ตั้งต้น (baseTerms) ที่ไม่ถูกลบ และนำข้อมูลที่แก้ไขมาทับ
+  const activeBase = baseTerms
+    .map((item, idx) => {
+      const mod = modifiedBaseTerms['base_' + idx];
+      if (mod && mod.deleted) return null; // ซ่อนคำที่แอดมินสั่งลบ
+      return mod
+        ? { ...item, ...mod, baseIndex: idx, isCustom: false }
+        : { ...item, baseIndex: idx, isCustom: false };
+    })
+    .filter(Boolean);
+
+  // 2. รวมคำศัพท์ตั้งต้นที่ยังใช้งาน กับคำศัพท์เพิ่มใหม่ (customTerms)
+  terms = [...activeBase, ...customTerms];
   refreshCategoryDropdown();
   updateStats();
   if (currentUser) applyFilters();
@@ -1120,12 +1125,12 @@ async function handleAddWord(e) {
   alert('✅ เพิ่มคำศัพท์ "' + zh + '" เรียบร้อยแล้ว!');
 }
 
-async function deleteCustomWord(idx) {
+async function editTermWord(termIdx) {
   if (!isAdminUnlocked) {
-    alert('⛔ สงวนสิทธิ์เฉพาะผู้ดูแลระบบ กรุณาใส่รหัสผ่านผู้ดูแลก่อนลบคำศัพท์');
+    alert('⛔ สงวนสิทธิ์เฉพาะผู้ดูแลระบบ กรุณาใส่รหัสผ่านผู้ดูแลก่อนแก้ไขคำศัพท์');
     return;
   }
-  const item = customTerms[idx];
+  const item = terms[termIdx];
   if (!item) return;
 
   const newZh = prompt('แก้ไขคำศัพท์ภาษาจีน:', item.zh);
@@ -1136,61 +1141,110 @@ async function deleteCustomWord(idx) {
   if (newEn === null) return;
   const newPy = prompt('แก้ไขพินอิน (เว้นว่างได้):', item.py || '');
   if (newPy === null) return;
+  const newDesc = prompt('แก้ไขคำอธิบายเพิ่มเติม (เว้นว่างได้):', item.desc || '');
+  if (newDesc === null) return;
 
-  const updatedData = {
-    ...item,
+  const updatedFields = {
     zh: newZh.trim() || item.zh,
     th: newTh.trim() || item.th,
     en: newEn.trim(),
-    py: newPy.trim()
+    py: newPy.trim(),
+    desc: newDesc.trim()
   };
 
-  if (isCloudEnabled && item.cloudKey) {
-    delete updatedData.cloudKey;
-    delete updatedData.isCustom;
-    await db.ref('custom_terms/' + item.cloudKey).update(updatedData);
+  if (item.isCustom) {
+    // กรณีเป็นคำศัพท์ที่เพิ่มใหม่ (customTerms)
+    const cIdx = customTerms.findIndex(c => (item.firebaseKey && c.firebaseKey === item.firebaseKey) || c.id === item.id);
+    if (isCloudEnabled && item.firebaseKey) {
+      await db.ref('custom_terms/' + item.firebaseKey).update(updatedFields);
+    } else if (cIdx !== -1) {
+      customTerms[cIdx] = { ...customTerms[cIdx], ...updatedFields };
+      localStorage.setItem(LOCAL_CUSTOM_WORDS_KEY, JSON.stringify(customTerms));
+      rebuildTermsList();
+    }
   } else {
-    customTerms[idx] = updatedData;
-    localStorage.setItem(LOCAL_CUSTOM_WORDS_KEY, JSON.stringify(customTerms));
-    rebuildTermsList();
+    // กรณีเป็นคำศัพท์ตั้งต้นเดิม (baseTerms)
+    const modKey = 'base_' + item.baseIndex;
+    const modPayload = { ...item, ...updatedFields, deleted: false };
+    delete modPayload.baseIndex;
+    delete modPayload.isCustom;
+
+    if (isCloudEnabled) {
+      await db.ref('modified_base_terms/' + modKey).set(modPayload);
+    } else {
+      modifiedBaseTerms[modKey] = modPayload;
+      localStorage.setItem('haers_modified_base_terms', JSON.stringify(modifiedBaseTerms));
+      rebuildTermsList();
+    }
   }
 }
-  const item = customTerms[idx];
-  if (!item || !confirm(`ต้องการลบคำศัพท์ "${item.zh}" ใช่หรือไม่?`)) return;
 
-  if (isCloudEnabled && item.firebaseKey) {
-    await db.ref('custom_terms/' + item.firebaseKey).remove();
+async function deleteTermWord(termIdx) {
+  if (!isAdminUnlocked) {
+    alert('⛔ สงวนสิทธิ์เฉพาะผู้ดูแลระบบ กรุณาใส่รหัสผ่านผู้ดูแลก่อนลบคำศัพท์');
+    return;
+  }
+  const item = terms[termIdx];
+  if (!item || !confirm(`ต้องการลบคำศัพท์ "${item.zh}" (${item.th}) ออกจากระบบใช่หรือไม่?`)) return;
+
+  if (item.isCustom) {
+    // กรณีเป็นคำศัพท์ที่เพิ่มใหม่ (customTerms)
+    const cIdx = customTerms.findIndex(c => (item.firebaseKey && c.firebaseKey === item.firebaseKey) || c.id === item.id);
+    if (isCloudEnabled && item.firebaseKey) {
+      await db.ref('custom_terms/' + item.firebaseKey).remove();
+    } else if (cIdx !== -1) {
+      customTerms.splice(cIdx, 1);
+      localStorage.setItem(LOCAL_CUSTOM_WORDS_KEY, JSON.stringify(customTerms));
+      rebuildTermsList();
+    }
   } else {
-    customTerms.splice(idx, 1);
-    localStorage.setItem(LOCAL_CUSTOM_WORDS_KEY, JSON.stringify(customTerms));
-    rebuildTermsList();
+    // กรณีเป็นคำศัพท์ตั้งต้นเดิม (baseTerms) -> บันทึกสถานะซ่อน/ลบไว้ในระบบ
+    const modKey = 'base_' + item.baseIndex;
+    if (isCloudEnabled) {
+      await db.ref('modified_base_terms/' + modKey).update({ deleted: true });
+    } else {
+      modifiedBaseTerms[modKey] = { deleted: true };
+      localStorage.setItem('haers_modified_base_terms', JSON.stringify(modifiedBaseTerms));
+      rebuildTermsList();
+    }
   }
 }
 
 function renderCustomWordsAdminList() {
-  document.getElementById('custom-words-count').textContent = customTerms.length;
+  document.getElementById('custom-words-count').textContent = terms.length;
   const list = document.getElementById('custom-words-list');
-  if (customTerms.length === 0) {
-    list.innerHTML = '<div style="color:var(--muted); font-size:0.88rem;">ยังไม่มีคำศัพท์ที่เพิ่มใหม่</div>';
+  if (terms.length === 0) {
+    list.innerHTML = '<div style="color:var(--muted); font-size:0.88rem;">ไม่มีรายการคำศัพท์ในระบบ</div>';
     return;
   }
   list.innerHTML = '';
-  customTerms.forEach((item, idx) => {
+  // แสดงคำศัพท์ที่เพิ่มใหม่ไว้ด้านบนสุด ตามด้วยคำศัพท์ตั้งต้นทั้งหมด
+  const sortedIndices = [
+    ...terms.map((_, i) => i).filter(i => terms[i].isCustom).reverse(),
+    ...terms.map((_, i) => i).filter(i => !terms[i].isCustom)
+  ];
+
+  sortedIndices.forEach((termIdx) => {
+    const item = terms[termIdx];
     const div = document.createElement('div');
     div.className = 'custom-word-item';
+    const tagBadge = item.isCustom
+      ? '<span style="font-size:0.7rem; background:#dbeafe; color:#1d4ed8; padding:1px 6px; border-radius:4px; margin-left:4px;">เพิ่มใหม่</span>'
+      : '<span style="font-size:0.7rem; background:#f1f5f9; color:#475569; padding:1px 6px; border-radius:4px; margin-left:4px;">คำศัพท์เดิม</span>';
+
     div.innerHTML = `
       <div>
-        <span class="badge">${esc(item.cat)}</span>
+        <span class="badge">${esc(item.cat)}</span>${tagBadge}
         <strong style="margin-left:0.4rem;">${esc(item.zh)}</strong>
-        <span style="color:var(--primary); font-weight:700;"> ➔ ${esc(item.th)}</span>
+        <span style="color:var(--primary); font-weight:700;"> → ${esc(item.th)}</span>
         <div style="font-size:0.8rem; color:var(--muted);">${esc(item.en || '')} ${item.py ? '(' + esc(item.py) + ')' : ''} ${item.desc ? '• ' + esc(item.desc) : ''}</div>
       </div>
-     ${isAdminUnlocked ? `
-  <div style="display:flex; gap:0.4rem;">
-    <button class="btn" style="padding:0.35rem 0.7rem; font-size:0.8rem; background:#f59e0b; color:#fff;" onclick="editCustomWord(${idx})">แก้ไข</button>
-    <button class="btn btn-danger" style="padding:0.35rem 0.7rem; font-size:0.8rem;" onclick="deleteCustomWord(${idx})">ลบ</button>
-  </div>
-` : ''}
+      ${isAdminUnlocked ? `
+      <div style="display:flex; gap:0.4rem; flex-shrink:0;">
+        <button class="btn" style="padding:0.35rem 0.7rem; font-size:0.8rem; background:#f59e0b; color:#fff;" onclick="editTermWord(${termIdx})">แก้ไข</button>
+        <button class="btn btn-danger" style="padding:0.35rem 0.7rem; font-size:0.8rem;" onclick="deleteTermWord(${termIdx})">ลบ</button>
+      </div>
+      ` : ''}
     `;
     list.appendChild(div);
   });
