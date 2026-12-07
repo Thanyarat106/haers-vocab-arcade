@@ -1104,6 +1104,7 @@ async function handleAddWord(e) {
   if (!isAdminUnlocked) {
     alert('⛔ สงวนสิทธิ์เฉพาะผู้ดูแลระบบ กรุณาใส่รหัสผ่านผู้ดูแลก่อนเพิ่มคำศัพท์');
     return;
+  }
   const cat = document.getElementById('new-cat').value.trim();
   const zh = document.getElementById('new-zh').value.trim();
   const th = document.getElementById('new-th').value.trim();
