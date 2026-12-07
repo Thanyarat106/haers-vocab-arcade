@@ -1382,73 +1382,56 @@ function switchTab(tab) {
   if (tab === 'leaderboard') refreshLeaderboard();
 }
 
-function speakChinese(text, lang = 'zh') {
+let currentAudio = null;
+
+async function speakChinese(text, lang = 'zh') {
   if (!text) return;
-  if (!('speechSynthesis' in window)) {
-    alert('เบราว์เซอร์นี้ไม่รองรับการออกเสียง');
-    return;
+
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
   }
 
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.resume();
+  // ใช้เสียง XiaobeiNeural (สำเนียงปักกิ่งแท้) สำหรับจีน และ PremwadeeNeural สำหรับไทย
+  const voiceName = lang === 'th' ? 'th-TH-PremwadeeNeural' : 'zh-CN-XiaobeiNeural';
+  
+  try {
+    const ttsUrl = `https://tts.travisvn.com/api/tts?text=${encodeURIComponent(text)}&voice=${voiceName}&rate=-5%`;
+    const audio = new Audio(ttsUrl);
+    currentAudio = audio;
+    await audio.play();
+    return;
+  } catch (err) {
+    fallbackSpeak(text, lang);
+  }
+}
 
+function fallbackSpeak(text, lang = 'zh') {
+  if (!('speechSynthesis' in window)) return;
   const utterance = new SpeechSynthesisUtterance(text);
   const voices = window.speechSynthesis.getVoices();
 
   if (lang === 'th') {
-    // กรณีกดฟังเสียงภาษาไทย (เลือกเสียง Natural ที่นุ่มนวลที่สุดก่อน)
     utterance.lang = 'th-TH';
-    utterance.rate = 0.95;
-    if (voices.length > 0) {
-      const thVoice =
-        voices.find(v => v.lang.includes('th') && (v.name.includes('Premwadee') || v.name.includes('Niwat') || v.name.includes('Natural'))) ||
-        voices.find(v => v.lang.includes('th'));
-      if (thVoice) utterance.voice = thVoice;
-    }
+    const thVoice = voices.find(v => v.lang.includes('th'));
+    if (thVoice) utterance.voice = thVoice;
   } else {
-    // กรณีภาษาจีน: เน้นสำเนียงปักกิ่ง (Beijing / zh-CN) ระดับ Natural
     utterance.lang = 'zh-CN';
     utterance.rate = 0.92;
-    utterance.pitch = 1.02;
-
-    if (voices.length > 0) {
-      const preferredVoice =
-        // 1. ค้นหาเสียงสำเนียงปักกิ่งโดยเฉพาะ (เช่น Xiaobei / Beijing Natural ใน Edge)
-        voices.find(v => (v.name.includes('Xiaobei') || v.name.includes('Beijing') || v.name.includes('北京')) && v.name.includes('Natural')) ||
-        voices.find(v => v.name.includes('Xiaobei') || v.name.includes('Beijing') || v.name.includes('北京')) ||
-        // 2. รองลงมาเลือกเสียงจีนกลางแผ่นดินใหญ่ระดับ Natural / Online ที่เหมือนคนจริงที่สุด
-        voices.find(v => v.lang === 'zh-CN' && v.name.includes('Natural') && (v.name.includes('Xiaoxiao') || v.name.includes('Yunxi') || v.name.includes('Yunjian'))) ||
-        voices.find(v => v.lang === 'zh-CN' && v.name.includes('Natural')) ||
-        // 3. เสียงมาตรฐานอื่นๆ
-        voices.find(v => v.lang === 'zh-CN' && (v.name.includes('Google') || v.name.includes('Xiaoxiao') || v.name.includes('Yunxi'))) ||
-        voices.find(v => v.lang === 'zh-CN' || v.lang === 'zh_CN') ||
-        voices.find(v => v.lang.startsWith('zh'));
-
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
-        utterance.lang = preferredVoice.lang;
-      }
-    }
+    const preferredVoice =
+      voices.find(v => v.name.includes('Xiaobei') || v.name.includes('Beijing')) ||
+      voices.find(v => v.lang === 'zh-CN' && v.name.includes('Natural')) ||
+      voices.find(v => v.lang === 'zh-CN');
+    if (preferredVoice) utterance.voice = preferredVoice;
   }
-
   window.speechSynthesis.speak(utterance);
 }
 
-// เชื่อมทุกปุ่มและทุกเกมในแอปให้เรียกใช้งาน speakChinese ได้ทันที
-function speakText(text, lang = 'zh') {
-  speakChinese(text, lang);
-}
-
-function speakWord(text, lang = 'zh') {
-  speakChinese(text, lang);
-}
-
-if ('speechSynthesis' in window) {
-  window.speechSynthesis.getVoices();
-  window.speechSynthesis.onvoiceschanged = () => {
-    window.speechSynthesis.getVoices();
-  };
-}
+function speakText(text, lang = 'zh') { speakChinese(text, lang); }
+function speakWord(text, lang = 'zh') { speakChinese(text, lang); }
 
 // ================= GAME 1: 5-WORD SPRINT =================
 function initSprint() {
