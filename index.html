@@ -1298,27 +1298,46 @@ function switchTab(tab) {
 }
 
 function speakChinese(text) {
-  if (!('speechSynthesis' in window)) return;
+  if (!text) return;
+  if (!('speechSynthesis' in window)) {
+    alert('เบราว์เซอร์นี้ไม่รองรับการออกเสียง');
+    return;
+  }
+
   window.speechSynthesis.cancel();
+  window.speechSynthesis.resume();
+
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'zh-CN';
-  utterance.rate = 0.85; // ลดความเร็วลงเล็กน้อยให้ฟังศัพท์เทคนิคชัดขึ้น
+  utterance.rate = 0.85;
   utterance.pitch = 1.0;
+  utterance.volume = 1.0;
 
   const voices = window.speechSynthesis.getVoices();
-  // คัดเลือกเสียงจีนกลาง (zh-CN) ที่เป็นธรรมชาติที่สุดก่อน
-  const preferredVoice =
-    voices.find(v => v.lang === 'zh-CN' && (v.name.includes('Xiaoxiao') || v.name.includes('Yunxi') || v.name.includes('Google') || v.name.includes('Natural'))) ||
-    voices.find(v => v.lang === 'zh-CN' || v.lang === 'zh_CN') ||
-    voices.find(v => v.lang.startsWith('zh'));
+  if (voices.length > 0) {
+    const preferredVoice =
+      voices.find(v => v.lang === 'zh-CN' && (v.name.includes('Xiaoxiao') || v.name.includes('Yunxi') || v.name.includes('Google') || v.name.includes('Natural'))) ||
+      voices.find(v => v.lang === 'zh-CN' || v.lang === 'zh_CN') ||
+      voices.find(v => v.lang.startsWith('zh'));
 
-  if (preferredVoice) {
-    utterance.voice = preferredVoice;
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+    }
   }
+
   window.speechSynthesis.speak(utterance);
 }
+
+// รองรับกรณีปุ่มกดในหน้าเว็บเรียกใช้ชื่อฟังก์ชัน speakWord
+function speakWord(text) {
+  speakChinese(text);
+}
+
 if ('speechSynthesis' in window) {
-  window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => {
+    window.speechSynthesis.getVoices();
+  };
 }
 
 // ================= GAME 1: 5-WORD SPRINT =================
